@@ -2,58 +2,60 @@
 # https://github.com/P3TERX/Actions-OpenWrt
 #
 # File: .github/workflows/update-checker.yml
-# Description: Source code update checker
-#
-# Copyright (c) 2019-2024 P3TERX <https://p3terx.com>
-#
-# This is free software, licensed under the MIT License.
-# See /LICENSE for more information.
+# Description: ImmortalWrt source code update checker
 #
 
 name: Update Checker
 
 env:
-  REPO_URL: https://github.com/coolsnowwolf/lede
+  REPO_URL: https://github.com/immortalwrt/immortalwrt
   REPO_BRANCH: master
 
 on:
   workflow_dispatch:
-#  schedule:
-#    - cron: 0 */18 * * *
+  schedule:
+    # 每天北京时间约 11:23 检查一次
+    # GitHub cron 使用 UTC
+    - cron: '23 3 * * *'
+
+permissions:
+  actions: write
+  contents: read
 
 jobs:
   check:
     runs-on: ubuntu-latest
 
     steps:
+      - name: Get latest ImmortalWrt commit
+        id: getHash
+        shell: bash
+        run: |
+          git clone --depth 1 "$REPO_URL" -b "$REPO_BRANCH" .
+          echo "commitHash=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
-    - name: Get Commit Hash
-      id: getHash
-      run: |
-        git clone --depth 1 $REPO_URL -b $REPO_BRANCH .
-        echo "commitHash=$(git rev-parse HEAD)" >> $GITHUB_OUTPUT
+      - name: Compare commit hash
+        id: cacheHash
+        uses: actions/cache@v4
+        with:
+          path: .commitHash
+          key: immortalwrt_commit_${{ steps.getHash.outputs.commitHash }}
 
-    - name: Compare Commit Hash
-      id: cacheHash
-      uses: actions/cache@v4
-      with:
-        path: .commitHash
-        key: commitHash_${{ steps.getHash.outputs.commitHash }}
+      - name: Save new commit hash
+        if: steps.cacheHash.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          echo "${{ steps.getHash.outputs.commitHash }}" > .commitHash
 
-    - name: Save New Commit Hash
-      if: steps.cacheHash.outputs.cache-hit != 'true'
-      run: |
-        echo ${{ steps.getHash.outputs.commitHash }} | tee .commitHash
+      - name: Trigger OpenWrt build
+        if: steps.cacheHash.outputs.cache-hit != 'true'
+        uses: peter-evans/repository-dispatch@v3
+        with:
+          token: ${{ github.token }}
+          event-type: Source Code Update
 
-    - name: Trigger build
-      if: steps.cacheHash.outputs.cache-hit != 'true'
-      uses: peter-evans/repository-dispatch@v3
-      with:
-        token: ${{ github.token }}
-        event-type: Source Code Update
-
-    - name: Delete workflow runs
-      uses: Mattraks/delete-workflow-runs@v2
-      with:
-        retain_days: 0
-        keep_minimum_runs: 2
+      - name: Delete old workflow runs
+        uses: Mattraks/delete-workflow-runs@v2
+        with:
+          retain_days: 7
+          keep_minimum_runs: 2
