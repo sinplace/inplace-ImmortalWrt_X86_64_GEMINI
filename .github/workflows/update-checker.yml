@@ -1,8 +1,5 @@
 #
-# https://github.com/P3TERX/Actions-OpenWrt
-#
-# File: .github/workflows/update-checker.yml
-# Description: ImmortalWrt source code update checker
+# Update Checker for ImmortalWrt
 #
 
 name: Update Checker
@@ -13,17 +10,19 @@ env:
 
 on:
   workflow_dispatch:
+
   schedule:
-    # 每天北京时间约 11:23 检查一次
-    # GitHub cron 使用 UTC
+    # GitHub Actions 使用 UTC 时间
+    # UTC 03:23 = 北京时间 11:23
     - cron: '23 3 * * *'
 
 permissions:
+  contents: write
   actions: write
-  contents: read
 
 jobs:
   check:
+    name: Check ImmortalWrt Update
     runs-on: ubuntu-latest
 
     steps:
@@ -31,28 +30,44 @@ jobs:
         id: getHash
         shell: bash
         run: |
-          git clone --depth 1 "$REPO_URL" -b "$REPO_BRANCH" .
-          echo "commitHash=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          git clone --depth 1 \
+            --branch "$REPO_BRANCH" \
+            "$REPO_URL" \
+            source
 
-      - name: Compare commit hash
+          cd source
+
+          COMMIT_HASH="$(git rev-parse HEAD)"
+
+          echo "Latest commit: $COMMIT_HASH"
+          echo "commitHash=$COMMIT_HASH" >> "$GITHUB_OUTPUT"
+
+      - name: Check commit cache
         id: cacheHash
         uses: actions/cache@v4
         with:
           path: .commitHash
-          key: immortalwrt_commit_${{ steps.getHash.outputs.commitHash }}
+          key: immortalwrt-${{ steps.getHash.outputs.commitHash }}
 
-      - name: Save new commit hash
+      - name: Save latest commit
         if: steps.cacheHash.outputs.cache-hit != 'true'
         shell: bash
         run: |
           echo "${{ steps.getHash.outputs.commitHash }}" > .commitHash
 
-      - name: Trigger OpenWrt build
+      - name: Trigger OpenWrt Builder
         if: steps.cacheHash.outputs.cache-hit != 'true'
         uses: peter-evans/repository-dispatch@v3
         with:
-          token: ${{ github.token }}
+          token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
           event-type: Source Code Update
+
+      - name: No update detected
+        if: steps.cacheHash.outputs.cache-hit == 'true'
+        run: |
+          echo "ImmortalWrt source code has not changed."
+          echo "No build will be triggered."
 
       - name: Delete old workflow runs
         uses: Mattraks/delete-workflow-runs@v2
