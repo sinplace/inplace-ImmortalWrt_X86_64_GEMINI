@@ -12,9 +12,8 @@ on:
   workflow_dispatch:
 
   schedule:
-    # GitHub Actions 使用 UTC 时间
-    # UTC 03:23 = 北京时间 11:23
-    - cron: '23 3 * * *'
+    # 临时测试：北京时间 12:05 = UTC 04:05
+    - cron: '5 4 * * *'
 
 permissions:
   contents: write
